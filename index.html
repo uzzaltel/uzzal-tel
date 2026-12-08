@@ -1293,6 +1293,11 @@ html body nav.sticky .tab.on i{color:#fff!important}
 html body nav.sticky .tab::before,html body nav.sticky .tab::after{display:none!important;content:none!important;animation:none!important}
 @media(max-width:640px){html body nav.sticky .tab{min-width:108px!important;min-height:48px!important;padding:9px 12px!important;font-size:13px!important;gap:7px!important}html body nav.sticky .tab i{font-size:15px!important}}
 @media(prefers-reduced-motion:reduce){html body nav.sticky .tab{transition:none!important}}
+
+/* সার্ভিসিং জবের তালিকা: স্ট্যাটাস সব সারিতে একই জায়গায় */
+.job-mid{width:300px;flex-shrink:0;display:flex;justify-content:flex-start;align-items:center;gap:6px;text-align:left}
+.job-end{width:130px;flex-shrink:0;display:flex;justify-content:flex-end}
+@media (max-width:640px){ .job-mid{width:auto;justify-content:flex-start} .job-end{width:auto} }
 </style>
 </head>
 <body class="text-slate-800 min-h-screen flex flex-col pb-10">
@@ -1804,7 +1809,10 @@ const BRANDS = {
 const OTHER = '__other', CUSTOM = '__custom';
 const bnNum = n => Number(n||0).toLocaleString('bn-BD');
 const bn = n => '৳' + bnNum(n);
-const today = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+/* তারিখ: সবসময় বাংলাদেশের সময় (Asia/Dhaka) অনুযায়ী */
+const bdKey = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const bdKeyOf = iso => (iso ? bdKey(new Date(iso)) : '');
+const today = () => bdKey();;
 const fmtDate = s => s ? new Date(s+'T00:00:00').toLocaleDateString('bn-BD',{day:'numeric',month:'short',year:'numeric'}) : '';
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
@@ -2421,7 +2429,7 @@ function renderDashboard(){
   $('recent-jobs-list').innerHTML = running.length ? running.map(j=>`
     <div class="tilt flex items-center justify-between gap-3 p-3 rounded-xl border bg-slate-50">
       <div class="min-w-0"><div class="font-semibold truncate">${esc(j.model)} <span class="text-xs text-slate-500">• ${esc(j.name)}</span></div>
-      <div class="text-xs text-slate-500 truncate">${esc(j.no)} • ${esc(j.problem)}</div></div>${statusBadge(j.status)}${completeBtn(j)}${j.status==='ডেলিভারির জন্য প্রস্তুত'?`<button onclick="deliverJob('${j.id}')" class="sim-mini whitespace-nowrap" style="background:#059669 !important;border-color:#059669;padding:7px 12px">ডেলিভারি দিন</button>`:''}</div>`).join('')
+      <div class="text-xs text-slate-500 truncate">${esc(j.no)} • ${esc(j.problem)}</div></div><div class="job-mid">${statusBadge(j.status)}${completeBtn(j)}</div><div class="job-end">${j.status==='ডেলিভারির জন্য প্রস্তুত'?`<button onclick="deliverJob('${j.id}')" class="sim-mini whitespace-nowrap" style="background:#059669 !important;border-color:#059669;padding:7px 12px">ডেলিভারি দিন</button>`:''}</div></div>`).join('')
     : `<p class="text-center text-slate-400 py-4">কোনো চলমান জব নেই</p>`;
 }
 const ledgerMoney = n => '৳'+Number(n||0).toLocaleString('bn-BD',{maximumFractionDigits:2});
@@ -2572,7 +2580,7 @@ function openLedgerEntry(group){
   $('ledger-entry-customer').innerHTML=partyOptions('দোকানদার / গ্রাহক বাছুন', LEDGER_ENTRY_GROUP);
   $('ledger-entry-customer').value=LEDGER_ENTRY_GROUP?'':($('ledger-customer-filter').value||'');
   $('ledger-entry-item').innerHTML='<option value="">প্রোডাক্ট নির্বাচন করুন</option>'+inventory.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'bn')).map(p=>`<option value="${p.id}">${esc(p.name)} · স্টক ${bnNum(p.qty)} · বিক্রয় ${ledgerMoney(p.sell||0)}</option>`).join('');
-  $('ledger-entry-item').value='';$('ledger-entry-qty').value=1;$('ledger-entry-price').value='';$('ledger-entry-runner').value='';
+  $('ledger-entry-item').value='';if(typeof COMBOS!=='undefined'&&COMBOS['ledger-entry-item']) COMBOS['ledger-entry-item'].input.value='';$('ledger-entry-qty').value=1;$('ledger-entry-price').value='';$('ledger-entry-runner').value='';
   const noProducts=!(inventory.length || stock.some(r=>(r.category||'')==='accessory' && (+r.qty||0)>0));
   $('ledger-entry-kind').options[0].disabled=noProducts;
   $('ledger-entry-kind').value=noProducts?'cash':'goods';onLedgerKindChange();
@@ -2585,6 +2593,7 @@ function onLedgerProductSelect(){
   if(isCustom){ $('ledger-entry-price').value=''; $('ledger-entry-qty').value=1; updateLedgerEntryTotal(); return; }
   const _lv=$('ledger-entry-item').value; const p=_lv.indexOf('st:')===0?ledgerStockProxy(_lv):inventory.find(x=>x.id===_lv);
   $('ledger-entry-price').value=p?Number(p.sell||0):'';
+  { const _sr = _lv.indexOf('st:')===0 ? stock.find(r=>r.id===_lv.slice(3)) : null; const _buy = _sr ? _sr.buy : (p&&p.buy); $('ledger-entry-price-label').textContent='প্রতি পিস দাম (৳)'+(_buy?' · কেনা ৳'+bnNum(_buy):''); }
   $('ledger-entry-qty').value=1;
   updateLedgerEntryTotal();
 }
@@ -2606,7 +2615,7 @@ function saveLedgerEntry(e){
   if(!Number.isInteger(qty)||qty<1){showToast('পরিমাণ পূর্ণ সংখ্যা হতে হবে',true);return;}
   if(Number(product.qty||0)<qty){showToast('স্টকে পর্যাপ্ত মাল নেই। বর্তমান স্টক: '+bnNum(product.qty),true);return;}
   product.qty=Number(product.qty||0)-qty;
-  ledger.push({id:uid(),type:'sale',customer,item:product.name,productId:isCustom?'':productId,qty,price,total:qty*price,runner:$('ledger-entry-runner').value.trim(),createdAt:new Date().toISOString()});
+  ledger.push({id:uid(),type:'sale',customer,item:product.name,productId:isCustom?'':productId,qty,price,total:qty*price,cost:(()=>{ const sr = (productId||'').indexOf('st:')===0 ? stock.find(r=>'st:'+r.id===productId) : null; return Number(sr ? sr.buy : (product&&product.buy))||0; })(),runner:$('ledger-entry-runner').value.trim(),createdAt:new Date().toISOString()});
   save();closeModal('ledger-entry-modal');renderInventory();renderLedger();showToast('বাকির খাতায় বিক্রি যোগ হয়েছে এবং স্টক কমানো হয়েছে');
 }
 function editCustomerPhone(id){
@@ -2728,10 +2737,7 @@ function partyAddPayment(id){
   closePartyDetail(); openLedgerPayment();
   $('ledger-payment-customer').value=p.name;
 }
-function localLedgerDate(iso){
-  const d=new Date(iso);
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-}
+function localLedgerDate(iso){ return bdKeyOf(iso); }
 function sendTodayLedgerWhatsApp(){
   const customer=$('ledger-customer-filter').value;
   if(!customer){showToast('আগে দোকানদারের নামের উপর ক্লিক করে নির্বাচন করুন',true);return;}
@@ -3732,6 +3738,9 @@ function pvAdd(){
   const qty = qtyRaw === '' ? NaN : Math.max(0, Math.floor(parseFloat(qtyRaw) || 0));
   if (!brand || !part) { showToast('ব্র্যান্ড ও ধরন বাছুন', true); return; }
   if (isNaN(qty)) { showToast('পরিমাণ লিখুন (স্টক না থাকলে 0)', true); return; }
+  const buyRaw = (document.getElementById('pv-buy') || {}).value, sellRaw = (document.getElementById('pv-sell') || {}).value;
+  if (!(parseFloat(buyRaw) > 0)) { showToast('কেনা দাম লিখুন', true); return; }
+  if (!(parseFloat(sellRaw) > 0)) { showToast('বিক্রয় দাম লিখুন', true); return; }
   if (brandSel === '__new' && brand) { BRANDS[brand] = BRANDS[brand] || []; }
   const isDisp = String(part).indexOf('ডিসপ্লে') === 0;
   let typedCode = document.getElementById('pv-code').value.trim();
@@ -3807,7 +3816,7 @@ function pvTxSave(){
   } else {
     if (q > (+r.qty || 0)) { showToast('স্টকে যথেষ্ট নেই। বর্তমান স্টক: ' + bnNum(r.qty || 0), true); return; }
     r.qty = (+r.qty || 0) - q;
-    r.sells = [...(r.sells || []), { id: uid(), date, qty: q, price }];
+    r.sells = [...(r.sells || []), { id: uid(), date, qty: q, price, cost: +r.buy || 0 }];
     const profit = Math.round((price - (+r.buy || 0)) * q);
     showToast(q + ' টি বিক্রি হয়েছে · লাভ ' + bnNum(profit) + ' ৳');
   }
@@ -3858,7 +3867,7 @@ function pvSaveEdit(id){
   PV_EDIT = null; PE_IMG_PENDING = null; save(); showToast('পণ্য আপডেট হয়েছে'); renderProductView();
 }
 let PV_IMG_PENDING = null, PE_IMG_PENDING = null;
-function pvTodayK(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function pvTodayK(){ return bdKey(); }
 function pvFmt(k){ const d = new Date(k + 'T00:00:00'); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); }
 function pvEndOf(r){ const b = new Date((r.boughtAt || pvTodayK()) + 'T00:00:00'); const day = b.getDate(); const t = new Date(b.getFullYear(), b.getMonth() + (+r.warrantyMonths || 0), 1); const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(day, last)); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
 function pvExpText(r){
@@ -3898,7 +3907,7 @@ function pvBarcode(){
   }
   return null;
 }
-function pvTodayText(){ const d = new Date(); return String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear(); }
+function pvTodayText(){ const k = bdKey().split('-'); return k[2] + '-' + k[1] + '-' + k[0]; }
 function pvParseDate(txt){
   const digits = String(txt || '').replace(/\D/g, '');
   let d, m, y;
@@ -4010,7 +4019,7 @@ const khMoney = n => (Math.round(Math.abs(+n || 0) * 100) / 100).toLocaleString(
 const khDueParts = due => due > 0 ? ['আমি পাব', khMoney(due)] : due < 0 ? ['আমার কাছে পাবে', khMoney(due)] : ['বাকি নেই', '0'];
 const khDueText = due => { const p = khDueParts(due); return p[0] + ' ' + p[1] + ' টাকা'; };
 const khDate = d => { const x = new Date(d); return String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0') + '/' + x.getFullYear(); };
-const khTodayK = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const khTodayK = () => bdKey();
 function khSel(){ return khata.find(c => c.id === khataSel) || null; }
 function khPrev(c){ return +((c.prev && c.prev.amt) || 0); }
 /* আগের হিসাব: ধনাত্মক = আগের বাকি (সে আমাকে দেবে); ঋণাত্মক = আগের জমা (আমার কাছে তার টাকা আছে) */
@@ -4592,7 +4601,7 @@ function persNormalise(p){
   p = p || {};
   return { sims: p.sims || [], tx: p.tx || [], bundles: p.bundles || [], manual: p.manual || {} };
 }
-function pToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function pToday(){ return bdKey(); }
 function pMonth(){ return pToday().slice(0, 7); }
 function pMonthName(m){ const [y, mo] = m.split('-'); return mo + '/' + y; }
 function pTk(x){ return (x < 0 ? '-' : '') + khMoney(Math.abs(x)); }
@@ -4776,7 +4785,8 @@ function pCalc(){
 /* ড্যাশবোর্ড: একদিনের পণ্য লাভ = পণ্য পাতার বিক্রির লাভ + জবের পার্টসের লাভ (গ্লাস বাদ) */
 function dashProductProfit(td){
   let p = 0;
-  stock.forEach(r => (r.sells || []).forEach(s => { if (s.date === td) p += ((+s.price || 0) - (+r.buy || 0)) * (+s.qty || 0); }));
+  stock.forEach(r => (r.sells || []).forEach(s => { if (s.date === td) p += ((+s.price || 0) - (s.cost != null ? +s.cost : (+r.buy || 0))) * (+s.qty || 0); }));
+  ledger.filter(x => x.type === 'sale' && x.productId && bdKeyOf(x.createdAt) === td).forEach(x => { let cost = +x.cost || 0; if (!cost) { const sr = stock.find(r => 'st:' + r.id === x.productId) || inventory.find(q => q.id === x.productId); cost = sr ? (+sr.buy || 0) : 0; } p += ((+x.price || 0) - cost) * (+x.qty || 0); });
   jobs.filter(j => j.status === 'ডেলিভারি সম্পন্ন' && j.deliveredDate === td).forEach(j => { p += partsSellOf(j.parts) - (j.parts || []).reduce((c, x) => c + (+x.cost || 0), 0); });
   sales.filter(x => x.date === td).forEach(x => { p += (+x.profit || 0); });
   return p;
@@ -4787,7 +4797,7 @@ function dashProductCards(){
   const pcs = stock.filter(r => true);
   let saleDay = 0, saleDayN = 0;
   pcs.forEach(r => (r.sells || []).forEach(s => { if (s.date === td) { saleDay += (+s.price || 0) * (+s.qty || 0); saleDayN += (+s.qty || 0); } }));
-  ledger.filter(x => x.type === 'sale' && String(x.createdAt || '').slice(0, 10) === td).forEach(x => { saleDay += (+x.total || 0); });
+  ledger.filter(x => x.type === 'sale' && bdKeyOf(x.createdAt) === td).forEach(x => { saleDay += (+x.total || 0); if (x.productId) saleDayN += (+x.qty || 0); });
   let buyDay = 0, buyDayN = 0;
   pcs.forEach(r => (r.buys || []).forEach(b => { if (b.date === td) { buyDay += (+b.cost || 0) * (+b.qty || 0); buyDayN += (+b.qty || 0); } }));
   const pieces = pcs.reduce((s, r) => s + (+r.qty || 0), 0);
@@ -4960,7 +4970,7 @@ window.addEventListener('load', comboInitAll);
 /* মেমো: নিজে সাজানো মেমো — শিরোনাম, কাস্টমার, লাইন ও নিচের লাইন নিজে লিখুন; প্রিভিউ, প্রিন্ট, JPG */
 const CM_WEIGHTS = [[400,'সাধারণ'],[500,'মাঝারি'],[600,'মোটা'],[700,'বেশি মোটা'],[800,'অনেক মোটা'],[900,'সবচেয়ে মোটা']];
 let CM = null;
-function cmDefault(){ return { title: 'ক্যাশ মেমো', shop: 'উজ্জ্বল গ্যাজেট জোন', sub: 'বিকাশ খাতা · হিসাব বিবরণী', customer: '', phone: '', date: today(), logo: true, footer: 'ধন্যবাদ', rows: [{ desc: '', qty: 1, price: 0 }], summary: [{ label: 'আগের পাওনা', amt: 0, color: '#0f172a', weight: 400 }], headWeight: 700, size: 'A4', kind: 'account', nid: '', address: '', spec: [{ label: 'IMEI', value: '' }, { label: 'মডেল', value: '' }, { label: 'কালার', value: '' }, { label: 'স্টোরেজ', value: '' }, { label: 'র‍্যাম', value: '' }, { label: 'ওয়ারেন্টি / গ্যারান্টি', value: '' }], psummary: [{ label: 'মোট বিক্রয় মূল্য', amt: 0, color: '#0f172a', weight: 700 }, { label: 'কাস্টমার দিয়েছে', amt: 0, color: '#047857', weight: 400 }, { label: 'বাকি', amt: 0, color: '#b91c1c', weight: 700 }] }; }
+function cmDefault(){ return { title: 'ক্যাশ মেমো', shop: 'উজ্জ্বল গ্যাজেট জোন', sub: 'বিকাশ খাতা · হিসাব বিবরণী', customer: '', phone: '', date: today(), logo: true, footer: 'ধন্যবাদ', rows: [{ desc: '', qty: 1, price: 0 }], summary: [{ label: 'আগের পাওনা', amt: 0, color: '#0f172a', weight: 400 }], headWeight: 700, size: 'A4', orient: 'landscape', kind: 'account', nid: '', address: '', spec: [{ label: 'IMEI', value: '' }, { label: 'মডেল', value: '' }, { label: 'কালার', value: '' }, { label: 'স্টোরেজ', value: '' }, { label: 'র‍্যাম', value: '' }, { label: 'ওয়ারেন্টি / গ্যারান্টি', value: '' }], psummary: [{ label: 'মোট বিক্রয় মূল্য', amt: 0, color: '#0f172a', weight: 700 }, { label: 'কাস্টমার দিয়েছে', amt: 0, color: '#047857', weight: 400 }, { label: 'বাকি', amt: 0, color: '#b91c1c', weight: 700 }] }; }
 function cmNormalise(c){
   const d = cmDefault(), o = { ...d, ...(c || {}) };
   ['rows', 'summary', 'spec', 'psummary'].forEach(k => { if (!Array.isArray(o[k]) || !o[k].length) o[k] = JSON.parse(JSON.stringify(d[k])); });
@@ -4986,6 +4996,15 @@ const CM_SIZE_LABEL = { A4: 'A4 (একটি মেমো)', A5: 'A5 (ছোট
 function cmList(){ try { return JSON.parse(localStorage.getItem('qf_cmemo_list') || '[]'); } catch (e) { return []; } }
 function cmListSave(l){ try { localStorage.setItem('qf_cmemo_list', JSON.stringify(l)); } catch (e) {} }
 function cmFull(){ const c = cmLoad(); return c.rows.length > (CM_CAP[c.size || 'A4']); }
+function cmSaveNew(){
+  const c = cmLoad();
+  const has = (c.rows || []).some(r => r.desc) || (c.spec || []).some(s => s.value) || c.customer;
+  if (!has) { showToast('মেমোতে কিছু লিখুন', true); return; }
+  const l = cmList(); l.unshift({ ...c, savedAt: Date.now() }); cmListSave(l.slice(0, 50));
+  const kind = c.kind, size = c.size || 'A4';
+  CM = cmDefault(); CM.kind = kind; CM.size = size; cmSave(); cmRender();
+  showToast('মেমো সেভ হয়েছে · নতুন মেমো শুরু হয়েছে');
+}
 function cmNew(){
   const c = cmLoad();
   if (c.rows.some(r => r.desc) || c.customer) { const l = cmList(); l.unshift({ ...c, savedAt: Date.now() }); cmListSave(l.slice(0, 50)); }
@@ -5063,13 +5082,28 @@ function cmSpecInput(s, i){
 function cmSpecField(i, k, v){ cmLoad().spec[i][k] = v; cmSave(); cmPreview(); }
 function cmSpecAdd(){ cmLoad().spec.push({ label: '', value: '' }); cmSave(); cmRender(); }
 function cmSpecDel(i){ cmLoad().spec.splice(i, 1); cmSave(); cmRender(); }
+/* মোবাইল মেমো: তথ্যের নামের পাশে ছোট আইকন (সাধারণ SVG, প্রিন্টেও আসে) */
+const CM_ICONS = {
+  imei: '<path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><line x1="10" y1="18" x2="14" y2="18"/>',
+  model: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1.5"/>',
+  colour: '<path d="M12 2.7s-6 6.3-6 10.3a6 6 0 0 0 12 0c0-4-6-10.3-6-10.3z"/>',
+  storage: '<rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="10" y1="12" x2="10.01" y2="12"/>',
+  ram: '<rect x="5" y="5" width="14" height="14" rx="1"/><line x1="9" y1="2" x2="9" y2="5"/><line x1="15" y1="2" x2="15" y2="5"/><line x1="9" y1="19" x2="9" y2="22"/><line x1="15" y1="19" x2="15" y2="22"/>',
+  warranty: '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>'
+};
+function cmSpecIcon(label){
+  const L = String(label || '').replace(/\u200d/g, '');
+  const k = /IMEI/i.test(L) ? 'imei' : L.indexOf('মডেল') >= 0 ? 'model' : L.indexOf('কালার') >= 0 ? 'colour' : L.indexOf('স্টোরেজ') >= 0 ? 'storage' : L.indexOf('র্যাম') >= 0 ? 'ram' : L.indexOf('ওয়ারেন্টি') >= 0 ? 'warranty' : '';
+  if (!k) return '';
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto;margin-right:6px;vertical-align:middle">${CM_ICONS[k]}</svg>`;
+}
 function cmPhoneHtml(){
   const c = cmLoad(), hw = c.headWeight || 700;
   const subTxt = (c.sub && c.sub !== 'বিকাশ খাতা · হিসাব বিবরণী') ? c.sub : 'মোবাইল বিক্রি ও এক্সচেঞ্জ';
   const logoC = c.logo && typeof KH_WM !== 'undefined' && KH_WM.src ? `<div class="cm-logo" style="height:54px;width:90px;background-size:contain;background-repeat:no-repeat;background-position:center"></div>` : '';
   const dateTxt = /^\d{4}-\d{2}-\d{2}$/.test(c.date || '') ? c.date.split('-').reverse().join('/') : (c.date || '');
   const wm = c.logo && typeof KH_WM !== 'undefined' && KH_WM.src ? `<div style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0"><img src="${KH_WM.src}" alt="" style="position:absolute;top:15%;left:19%;width:62%;height:70%;object-fit:contain;opacity:.07"></div>` : '';
-  const spec = c.spec.filter(s => s.label || s.value).map(s => `<tr><td style="padding:4px 6px;border-bottom:1px solid #e2e8f0;width:34%;font-weight:${hw};font-size:15px">${esc(s.label || '')}</td><td style="padding:4px 6px;border-bottom:1px solid #e2e8f0;font-size:15px">${esc(s.value || '')}</td></tr>`).join('');
+  const spec = c.spec.filter(s => s.label || s.value).map(s => `<tr><td style="padding:4px 6px;border-bottom:1px solid #e2e8f0;width:34%;font-weight:${hw};font-size:15px"><span style="display:inline-flex;align-items:center">${cmSpecIcon(s.label)}${esc(s.label || '')}</span></td><td style="padding:4px 6px;border-bottom:1px solid #e2e8f0;font-size:15px">${esc(s.value || '')}</td></tr>`).join('');
   const cust = [['কাস্টমারের নাম', c.customer], ['মোবাইল নম্বর', c.phone], ['আইডি নম্বর (NID)', c.nid], ['ঠিকানা', c.address]].filter(x => x[1]).map(([l, v]) => `<div style="display:flex;gap:8px;padding:1px 0;font-size:15px"><span style="font-weight:${hw};min-width:120px">${l}</span><span>: ${esc(v)}</span></div>`).join('');
   return `<div style="background:#fff;color:#0f172a;padding:14px 16px;font-size:13px;position:relative;overflow:hidden;box-sizing:border-box;height:100%">
     ${wm}
@@ -5095,13 +5129,28 @@ function cmPreview(){
   if (CM_PREV_T) return;
   CM_PREV_T = requestAnimationFrame(() => { CM_PREV_T = null; cmPreviewNow(); });
 }
+function cmPhoneSheet(m, orient){
+  if (orient === 'portrait') {
+    const half = 'width:148mm;height:105mm;box-sizing:border-box;overflow:hidden;position:relative';
+    const inner = 'zoom:0.75;width:197mm;height:140mm;position:relative';
+    return `<div style="width:148mm;height:210mm;box-sizing:border-box;display:flex;flex-direction:column;background:#fff;margin:0 auto;overflow:hidden"><div style="${half}"><div style="${inner}">${m}</div></div><div style="height:0;border-top:2px dashed #64748b"></div><div style="${half}"><div style="${inner}">${m}</div></div></div>`;
+  }
+  const half = 'width:105mm;height:148mm;box-sizing:border-box;overflow:hidden;position:relative';
+  const inner = 'zoom:0.75;width:140mm;height:197mm;position:relative';
+  return `<div style="width:210mm;height:148mm;box-sizing:border-box;display:flex;background:#fff;margin:0 auto;overflow:hidden"><div style="${half}"><div style="${inner}">${m}</div></div><div style="width:0;border-left:2px dashed #64748b"></div><div style="${half}"><div style="${inner}">${m}</div></div></div>`;
+}
+
 function cmPreviewNow(){
   cmEnsureLogoCss();
   const p = document.getElementById('cm-prev'); if (!p) return;
   const c = cmLoad();
   if (c.kind === 'phone') {
     const m = cmPhoneHtml();
-    p.innerHTML = `<div style="background:#fff;width:100%;max-width:190mm;margin:0 auto"><div style="height:135mm;box-sizing:border-box;overflow:hidden">${m}</div><div style="display:flex;align-items:center;height:22px"><div style="flex:1;border-top:2px dashed #64748b"></div><span style="padding:0 10px;font-size:11px;color:#64748b;white-space:nowrap">✂ এখানে কাটুন</span><div style="flex:1;border-top:2px dashed #64748b"></div></div><div style="height:135mm;box-sizing:border-box;overflow:hidden">${m}</div></div>`;
+    if (c.orient === 'portrait') {
+      p.innerHTML = `<div style="display:flex;flex-direction:column;width:100%;background:#fff"><div style="width:100%;aspect-ratio:148/105;overflow:hidden;position:relative">${m}</div><div style="border-top:2px dashed #64748b"></div><div style="width:100%;aspect-ratio:148/105;overflow:hidden;position:relative">${m}</div></div>`;
+    } else {
+      p.innerHTML = `<div style="display:flex;width:100%;background:#fff"><div style="flex:1;min-width:0;aspect-ratio:105/148;overflow:hidden;position:relative">${m}</div><div style="width:0;border-left:2px dashed #64748b"></div><div style="flex:1;min-width:0;aspect-ratio:105/148;overflow:hidden;position:relative">${m}</div></div>`;
+    }
     return;
   }
   const m = cmAccountHtml();
@@ -5112,14 +5161,14 @@ function cmPrint(){
   let body, pg;
   if (c.kind === 'phone') {
     const m = cmPhoneHtml();
-    body = `<div style="height:135mm;box-sizing:border-box;overflow:hidden">${m}</div><div style="height:0;border-top:1px dashed #64748b"></div><div style="height:135mm;box-sizing:border-box;overflow:hidden">${m}</div>`;
-    pg = '@page{size:A4;margin:10mm}';
+    body = cmPhoneSheet(m, c.orient);
+    pg = c.orient === 'portrait' ? '@page{size:A5 portrait;margin:0}' : '@page{size:A5 landscape;margin:0}';
   } else {
     body = cmAccountHtml();
     pg = (c.size === 'A5') ? '@page{size:A5;margin:8mm}' : '@page{size:A4;margin:10mm}';
   }
   const w = window.open('', '_blank'); if (!w) { showToast('পপআপ চালু করুন', true); return; }
-  w.document.write(`<html><head><meta charset="utf-8"><title>মেমো</title><style>body{margin:0;font-family:sans-serif}${pg}${cmLogoCss()}</style></head><body>${body}<script>window.onload=()=>{window.print();}<\/script></body></html>`);
+  w.document.write(`<html><head><meta charset="utf-8"><title>মেমো</title><style>body{margin:0;font-family:sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}${pg}${cmLogoCss()}</style></head><body>${body}<script>window.onload=()=>{window.print();}<\/script></body></html>`);
   w.document.close();
 }
 async function cmJpg(){
@@ -5139,7 +5188,8 @@ function cmRender(){
   const spec = colorList + c.spec.map((s, i) => `<div class="grid grid-cols-12 gap-1 items-center mb-1"><input class="p-in col-span-4" placeholder="নাম (যেমন: IMEI)" value="${esc(s.label || '')}" oninput="cmSpecField(${i},'label',this.value)"/>${cmSpecInput(s, i)}<button class="sim-mini sim-mini-ghost col-span-1" onclick="cmSpecDel(${i})">×</button></div>`).join('');
   const saved = cmList(), full = !ph && cmFull(), cap = CM_CAP[c.size || 'A4'];
   const kindSel = `<label class="text-xs" style="color:#64748b">মেমোর ধরন<select class="p-in w-full" onchange="cmField('kind', this.value);if(this.value==='phone'){ if(cmLoad().title==='ক্যাশ মেমো') cmField('title','মোবাইল বিক্রির মেমো'); if(cmLoad().sub==='বিকাশ খাতা · হিসাব বিবরণী') cmField('sub','মোবাইল বিক্রি ও এক্সচেঞ্জ'); } else { if(cmLoad().sub==='মোবাইল বিক্রি ও এক্সচেঞ্জ') cmField('sub','বিকাশ খাতা · হিসাব বিবরণী'); }cmRender()"><option value="account" ${!ph ? 'selected' : ''}>হিসাবের মেমো (ক্যাশ মেমো)</option><option value="phone" ${ph ? 'selected' : ''}>মোবাইল বিক্রির মেমো</option></select></label>`;
-  const sizeSel = ph ? '<p class="text-xs" style="color:#64748b">মোবাইল মেমো সবসময় A4-এ দুই কপি (দোকানদার ও কাস্টমার) হবে।</p>' : `<label class="text-xs" style="color:#64748b">পেজের মাপ<select class="p-in w-full" onchange="cmField('size', this.value);cmRender()"><option value="A4" ${(c.size || 'A4') === 'A4' ? 'selected' : ''}>A4 (একটি মেমো)</option><option value="A5" ${c.size === 'A5' ? 'selected' : ''}>A5 (ছোট মেমো)</option></select></label>`;
+  const orientSel = `<label class="text-xs" style="color:#64748b">প্রিন্টের দিক (প্রিন্ট ডায়ালগেও একই দিক বাছুন)<select class="p-in w-full" onchange="cmField('orient', this.value);cmRender()"><option value="landscape" ${(c.orient || 'landscape') === 'landscape' ? 'selected' : ''}>ল্যান্ডস্কেপ (পাশাপাশি)</option><option value="portrait" ${c.orient === 'portrait' ? 'selected' : ''}>পোর্ট্রেট (উপর-নিচে)</option></select></label>`;
+  const sizeSel = ph ? orientSel : `<label class="text-xs" style="color:#64748b">পেজের মাপ<select class="p-in w-full" onchange="cmField('size', this.value);cmRender()"><option value="A4" ${(c.size || 'A4') === 'A4' ? 'selected' : ''}>A4 (একটি মেমো)</option><option value="A5" ${c.size === 'A5' ? 'selected' : ''}>A5 (ছোট মেমো)</option></select></label>`;
   const custBlock = `<div class="grid grid-cols-2 gap-2">${inp('customer', 'কাস্টমারের নাম')}${inp('phone', 'মোবাইল নম্বর')}${ph ? inp('nid', 'আইডি নম্বর (NID)') : ''}${ph ? inp('address', 'ঠিকানা') : ''}</div>`;
   const body = ph
     ? `<p class="text-sm font-bold">মোবাইলের তথ্য (IMEI, মডেল, কালার, স্টোরেজ, র‍্যাম, ওয়ারেন্টি…)</p>${spec}<button class="sim-mini sim-mini-ghost" onclick="cmSpecAdd()">+ নতুন তথ্য</button><p class="text-sm font-bold">নিচের হিসাব (বিক্রয় মূল্য, কাস্টমার যা দিয়েছে, বাকি)</p>${sums}<button class="sim-mini sim-mini-ghost" onclick="cmAddSum()">+ নতুন লাইন</button>`
@@ -5157,7 +5207,7 @@ function cmRender(){
       <label class="text-xs" style="color:#64748b"><input type="checkbox" ${c.logo ? 'checked' : ''} onchange="cmField('logo', this.checked);cmRender()"/> লোগো দেখাবে</label>
       ${body}
       <div class="grid grid-cols-1 gap-2">${inp('footer', 'নিচের শেষ লেখা')}</div>
-      <div class="flex flex-wrap gap-2"><button class="sim-mini" onclick="cmPrint()"><i class="fa-solid fa-print"></i> প্রিন্ট</button><button class="sim-mini" onclick="cmJpg()"><i class="fa-solid fa-download"></i> JPG</button></div>
+      <div class="flex flex-wrap gap-2"><button class="sim-mini" onclick="cmPrint()"><i class="fa-solid fa-print"></i> প্রিন্ট</button><button class="sim-mini" onclick="cmJpg()"><i class="fa-solid fa-download"></i> JPG</button><button class="sim-mini" onclick="cmSaveNew()"><i class="fa-solid fa-floppy-disk"></i> সেভ ও নতুন মেমো</button></div>
     </div>
     <div class="card lg:col-span-3" style="padding:12px"><div id="cm-prev"></div></div>
   </div>`;
