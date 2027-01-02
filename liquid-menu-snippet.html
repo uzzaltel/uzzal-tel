@@ -1,0 +1,167 @@
+<!-- ===== Liquid morphing indicator for the top tab menu (menu bar only) =====
+     Paste this whole block just before </body> in index_glass_all.html.
+     It does not change existing tab markup, classes, data-tab or onclick.
+     To remove it, delete this block. -->
+<style id="liquid-menu-style">
+/* keep the real buttons above the liquid blobs */
+nav .tab{position:relative;z-index:1}
+
+/* gooey container: a SVG filter merges the two blobs into one liquid shape */
+nav .lq-goo{position:absolute;left:0;top:0;pointer-events:none;z-index:0;filter:url(#lq-goo)}
+
+nav .lq-blob{
+  position:absolute;left:0;top:0;
+  border-radius:999px;
+  background:linear-gradient(135deg,#ede5fb 0%,#d6c4f4 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -2px 5px rgba(112,69,185,.14);
+  opacity:0;
+  transform:translate(0,0);
+  transition:
+    transform .6s cubic-bezier(.34,1.45,.64,1),
+    width .6s cubic-bezier(.34,1.45,.64,1),
+    height .6s cubic-bezier(.34,1.45,.64,1),
+    opacity .3s ease;
+}
+/* the trailing blob lags behind, which creates the stretch-and-merge effect */
+nav .lq-blob.lq-trail{
+  transition:
+    transform .95s cubic-bezier(.22,1,.36,1),
+    width .95s cubic-bezier(.22,1,.36,1),
+    height .95s cubic-bezier(.22,1,.36,1),
+    opacity .3s ease;
+}
+nav .lq-blob.lq-on{opacity:1}
+nav .lq-blob.lq-instant,
+nav .lq-blob.lq-instant.lq-trail{transition:none}
+
+/* mobile: snappier, tighter to the button */
+@media (max-width:767px){
+  nav .lq-blob,
+  nav .lq-blob.lq-trail{transition-duration:.45s}
+  nav .lq-blob.lq-trail{transition-duration:.7s}
+}
+
+/* desktop: a little more room around the label, softer and slower */
+@media (min-width:768px){
+  nav .lq-blob{box-shadow:inset 0 1px 0 rgba(255,255,255,.85),inset 0 -3px 7px rgba(112,69,185,.16),0 6px 16px rgba(112,69,185,.10)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  nav .lq-blob,
+  nav .lq-blob.lq-trail{transition:none!important}
+}
+</style>
+
+<script id="liquid-menu-script">
+(function(){
+  var nav=document.querySelector('nav');
+  if(!nav) return;
+  var track=nav.querySelector(':scope > div');
+  if(!track) return;
+
+  var isMobile=function(){return window.matchMedia('(max-width:767px)').matches;};
+
+  /* ---- SVG gooey filter (created here, so no extra markup is needed) ---- */
+  var NS='http://www.w3.org/2000/svg';
+  var svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('width','0');
+  svg.setAttribute('height','0');
+  svg.setAttribute('aria-hidden','true');
+  svg.style.cssText='position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML='<defs><filter id="lq-goo" color-interpolation-filters="sRGB">'+
+    '<feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur"/>'+
+    '<feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo"/>'+
+    '<feComposite in="SourceGraphic" in2="goo" operator="atop"/>'+
+    '</filter></defs>';
+  document.body.appendChild(svg);
+  var blur=svg.querySelector('feGaussianBlur');
+
+  /* ---- liquid layer inside the scrolling track ---- */
+  var goo=document.createElement('div');
+  goo.className='lq-goo';
+  var main=document.createElement('div');
+  main.className='lq-blob';
+  var trail=document.createElement('div');
+  trail.className='lq-blob lq-trail';
+  goo.appendChild(trail);
+  goo.appendChild(main);
+  track.style.position='relative';
+  track.insertBefore(goo,track.firstChild);
+
+  var sizeGoo=function(){
+    goo.style.width=track.scrollWidth+'px';
+    goo.style.height=track.clientHeight+'px';
+  };
+
+  var place=function(el,btn,pad){
+    el.style.width=(btn.offsetWidth+pad*2)+'px';
+    el.style.height=(btn.offsetHeight+pad*2)+'px';
+    el.style.transform='translate('+(btn.offsetLeft-pad)+'px,'+(btn.offsetTop-pad)+'px)';
+  };
+
+  /* keep the active tab visible when the menu scrolls sideways (mobile) */
+  var keepVisible=function(btn){
+    var l=btn.offsetLeft, r=l+btn.offsetWidth;
+    var vl=track.scrollLeft, vr=vl+track.clientWidth;
+    if(l<vl||r>vr){
+      track.scrollTo({left:l-(track.clientWidth-btn.offsetWidth)/2,behavior:'smooth'});
+    }
+  };
+
+  var update=function(instant){
+    var btn=nav.querySelector('.tab.on');
+    if(!btn||btn.offsetWidth===0){
+      main.classList.remove('lq-on');
+      trail.classList.remove('lq-on');
+      return;
+    }
+    var pad=isMobile()?0:4;
+    sizeGoo();
+    if(instant){
+      main.classList.add('lq-instant');
+      trail.classList.add('lq-instant');
+    }
+    place(main,btn,pad);
+    place(trail,btn,pad);
+    main.classList.add('lq-on');
+    trail.classList.add('lq-on');
+    if(instant){
+      void goo.offsetWidth; /* flush styles so the jump is not animated */
+      main.classList.remove('lq-instant');
+      trail.classList.remove('lq-instant');
+    }
+    if(!instant) keepVisible(btn);
+  };
+
+  /* ---- react when switchTab() or openProductPage() changes the .on class ---- */
+  var pending=false;
+  var schedule=function(){
+    if(pending) return;
+    pending=true;
+    requestAnimationFrame(function(){pending=false; update(false);});
+  };
+  var mo=new MutationObserver(function(list){
+    for(var i=0;i<list.length;i++){
+      var t=list[i].target;
+      /* ignore our own blob changes, so there is no feedback loop */
+      if(!(t.closest && t.closest('.lq-goo'))){ schedule(); return; }
+    }
+  });
+  mo.observe(nav,{attributes:true,attributeFilter:['class'],subtree:true});
+
+  /* ---- first paint, resize, and font loading (Bengali/icon fonts shift widths) ---- */
+  var setup=function(){
+    blur.setAttribute('stdDeviation', isMobile()?'4':'6');
+    update(true);
+  };
+  setup();
+  window.addEventListener('load',setup);
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(setup); }
+
+  var rt=null;
+  window.addEventListener('resize',function(){
+    clearTimeout(rt);
+    rt=setTimeout(setup,120);
+  });
+})();
+</script>
